@@ -18,26 +18,44 @@ Vercel 对静态文件的默认响应头是 `Cache-Control: public, max-age=0, m
 等于每次打开页面都要为每张图回源做一次协商缓存。国内一次 RTT 500ms 量级，
 一篇文章十几张图就会把首屏拖到秒级甚至十几秒。
 
-现在按「文件名是否会被复用」分两档：
+现在全站一条规则：
 
-| 路径 | Cache-Control | 含义 |
-| --- | --- | --- |
-| `/posts/`、`/postss/`、`/iMG/` | `public, max-age=31536000, immutable` | 一年，不校验。文件名基本一次写入不再变 |
-| 根目录下的图片（按扩展名匹配） | `public, max-age=604800, stale-while-revalidate=86400` | 7 天，过期后先给旧图、后台再更新 |
+```
+Cache-Control: public, max-age=31536000, immutable
+```
 
-根目录单独放宽，是因为 `404.jpg`、`siteshot.jpg` 这类“站点门面”图可能被同名替换，
-一年 immutable 会把人锁死在旧图上。`stale-while-revalidate` 保证过期瞬间也不卡。
+一年有效、不校验。这个仓库只有图片，没有 HTML/JS，全站长缓存不会误伤入口文件。
+效果是**回头客第二次进同一篇文章，图片一个字节都不用重新请求**。
 
 ## 换图之后怎么让访客看到新的
 
-`immutable` 的资源浏览器一年内不会再发请求，同名覆盖等于白改。三种处理方式：
+`immutable` 的资源浏览器一年内不会再发请求，同名覆盖等于白改。两种正确做法：
 
-1. **换个文件名**（推荐）。PicX 重名上传时本来就会自动加 `(1)`、`(2)`，直接让它加。
+1. **换个文件名**（推荐）。PicX 重名上传时本来就会自动加 `(1)`、`(2)`，让它加就行。
 2. 在链接后面加版本参数，如 `?v=2`，URL 变了就是新缓存。
-3. 确有必须同名覆盖的，改完在 Vercel 控制台 Deployments 里 Redeploy，
-   并提醒访客强刷（Ctrl/Cmd + Shift + R）。
+
+确有必须同名覆盖的，改完在 Vercel 控制台 Redeploy，并提醒访客强刷（Ctrl/Cmd + Shift + R）。
+
+## Node.js 版本（`package.json`）
+
+项目设置里的 Node.js Version 停在 18.x，而 Vercel 已禁用该版本，导致构建在克隆仓库后
+立刻报错：
+
+```
+Found invalid or discontinued Node.js Version: "18.x"
+```
+
+`package.json` 里的 `engines.node` 优先级高于项目设置，所以把版本钉在仓库里：
+
+```json
+{ "engines": { "node": "26.x" } }
+```
+
+只写 `engines`，不要加 `scripts.build` —— 这个仓库没有构建产物，
+一旦声明 build 脚本，Vercel 会去找 Output Directory，反而多一层出错点。
 
 ## 注意
 
-- 仓库是 blobless 浅克隆也行，反正只有图片，本地不需要全量历史。
-- 新增顶层目录时记得在 `vercel.json` 里补一条 `source`，否则那个目录会退回默认的 `max-age=0`。
+- 本地克隆用 `git clone --filter=blob:none --depth=1` 就够，图片 blob 有几百 MB，
+  日常只改配置的话没必要全量拉。
+- 新增顶层目录不用改 `vercel.json`，单条 `/(.*)` 已覆盖全站。
