@@ -1,0 +1,8 @@
+{
+  "name": "img",
+  "private": true,
+  "description": "博客图床（静态图片仓库，无构建步骤）",
+  "engines": {
+    "node": "26.x"
+  }
+}
